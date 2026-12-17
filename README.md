@@ -29,6 +29,66 @@ database. [free.md](free.md) lists every service, its free limits, and how to se
 (`K7QM2-XRP4T`). Whoever enters the code, on the website, the phone app or the Windows app, sees your
 agents live and works with them. Only you change keys and settings.
 
+<!-- ARCH-OVERVIEW:START -->
+## 🏗️ Architecture at a Glance
+
+**Live app:** [nirnaya-beyondai.vercel.app](https://nirnaya-beyondai.vercel.app) · Windows app (Neutralino) · Android APK (Capacitor)
+
+### Architecture diagram
+
+```mermaid
+flowchart LR
+    CH["Customer channels<br/>chat · WhatsApp · email · voice · app"] --> PII["PII tokeniser<br/>format-preserving Feistel + HMAC"]
+    PII --> ENG["Case engine · 10 supersteps<br/>intake → understand → evidence → plan<br/>→ calibrate → shadow → route → commit → respond → learn"]
+    ENG --> UND["Understand<br/>rules (English + Hinglish) + optional LLM"]
+    ENG --> GR[("Context graph<br/>customers · transactions · merchants · policies")]
+    ENG --> CAL["Calibrator<br/>logistic → isotonic"]
+    CAL --> RC["Risk-controlled thresholds<br/>Learn-then-Test, α per amount band"]
+    RC --> RT{"Route"}
+    RT -->|confident| ACT["Act"]
+    RT -->|uncertain| HEDGE["Act with undo"]
+    RT -->|risky| HUM["Escalate to human<br/>sealed approval"]
+    ENG --> SH["Shadow ledger<br/>dry-run + recheck"]
+    ENG --> PG["Promise guard<br/>groundedness check"]
+    DR["Drift monitor (PSI)"] -.halves α.-> RC
+    ENG --> UI["React 3D office UI<br/>19 agents · 6 departments"]
+```
+
+### Basic workflow
+
+1. A customer message (failed UPI debit, refund, duplicate charge, unauthorised payment) arrives on any channel. Identifiers are replaced with reversible tokens before any model sees the text.
+2. The **case engine** runs ten steps and writes a chained checkpoint after each one, so a paused case survives restarts.
+3. The **calibrator** turns case features into a calibrated confidence score. A **risk-controlled threshold** decides whether to act, act with an undo, or escalate. Larger rupee amounts need more evidence.
+4. Every action is **dry-run on a shadow copy** and rechecked against live state before it is committed.
+5. The **Promise Guard** blocks any reply that states an amount, date or promise not supported by the case facts. A plain template is sent instead.
+6. Human decisions become new labels. A **drift monitor** makes the system more cautious if live cases start to look different.
+
+### Tech stack
+
+| Layer | Technologies |
+|---|---|
+| Backend | Python 3.10+, FastAPI, Uvicorn, NumPy, Pydantic, openpyxl, pypdf |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Three.js (3D office), Univer sheets |
+| Apps | Neutralino.js (Windows `.exe`), Capacitor (Android APK) |
+| LLM (optional, free tiers) | Groq → Gemini → OpenRouter `:free` → Mistral → Ollama → custom OpenAI-compatible server |
+| Integrations | Twilio (calls/WhatsApp), Razorpay, n8n, Firebase, Sentry |
+| Testing / ops | pytest, httpx, Playwright, Docker, Makefile |
+| Hosting | Vercel (web) |
+
+### Algorithms & models
+
+| Algorithm / model | Purpose |
+|---|---|
+| **Logistic regression + isotonic calibration** | Calibrated confidence: a score of 0.9 means about 90% of such cases were right |
+| **Learn-then-Test risk control** (exact binomial tail) | Picks per-action thresholds so wrong autonomous actions stay ≤ α with probability ≥ 1 − δ; fails closed |
+| **Population Stability Index (PSI)** | Drift detection; halves α and caps autonomy on alarm |
+| **BM25** | Case memory retrieval over tokenised text (no embeddings) |
+| **Format-preserving encryption** (10-round Feistel, HMAC-SHA256) | PII tokenisation |
+| **Rule-based intent and entity extraction** | English and Hinglish understanding, with optional LLM refinement |
+| **Groundedness check** | Every amount, reference and date in a reply must exist in the case facts |
+| **Hash-chained checkpoints** | Tamper-evident case trail tied to the workflow and policy hashes |
+<!-- ARCH-OVERVIEW:END -->
+
 ## Run it
 
 ```bash
